@@ -1,0 +1,17 @@
+[Unit]
+Description=PiDrive
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# CHANGE THE PASSWORD below before you enable the service!
+Environment=PASSWORD=changeme
+Environment=STORAGE=/home/pi/pidrive-data
+ExecStart=/usr/bin/node /home/pi/pidrive/server/server.js
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=always
+RestartSec=3
+User=pi
+
+[Install]
+WantedBy=multi-user.target

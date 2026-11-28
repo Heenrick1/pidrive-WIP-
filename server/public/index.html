@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><title>PiDrive</title>
+<style>
+body{font:16px -apple-system,"Segoe UI",sans-serif;margin:0;background:#f2f2f7;color:#111}
+nav{display:flex;background:#1c1c1e}nav button{flex:1;padding:14px;background:none;border:0;color:#999;font-size:16px}nav .on{color:#fff;border-bottom:3px solid #0a84ff}
+main{padding:12px;max-width:900px;margin:auto}section{display:none}section.on{display:block}
+.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:10px}input,textarea,select,button{font-size:16px;padding:8px;margin:3px 0;width:100%;box-sizing:border-box}
+button.b{background:#0a84ff;color:#fff;border:0;border-radius:8px}.row{display:flex;justify-content:space-between;align-items:center}.row button{width:auto;margin-left:8px}
+#cal{display:grid;grid-template-columns:repeat(7,1fr);grid-gap:2px}#cal div{background:#fff;min-height:64px;padding:2px;font-size:11px;overflow:hidden}#cal .h{min-height:0;font-weight:bold;text-align:center}
+#cal .t{background:#dbeafe}#cal i{display:block;font-style:normal;background:#0a84ff;color:#fff;border-radius:3px;margin-top:1px;padding:0 2px;white-space:nowrap;overflow:hidden}
+#alert{position:fixed;top:0;left:0;right:0;z-index:9}#alert div{background:#ff453a;color:#fff;padding:14px;font-weight:bold}small{color:#666}
+</style></head><body>
+<div id="alert"></div>
+<nav><button class="on" data-t="r">Reminders</button><button data-t="c">Calendar</button><button data-t="f">Files</button></nav>
+<main>
+<section id="r" class="on"><div class="card"><input id="ti" placeholder="Reminder"><input id="tm" type="datetime-local"><textarea id="no" placeholder="Notes"></textarea>
+<small>Attach a file:</small><select id="at"><option value="">(none)</option></select><input id="nf" type="file"><button class="b" onclick="add()">Add reminder</button>
+<button onclick="askN()">Enable notifications</button></div><div id="rl"></div></section>
+<section id="c"><div class="row"><button onclick="mv(-1)">&lt;</button><b id="mt"></b><button onclick="mv(1)">&gt;</button></div><div id="cal"></div>
+<p><small>Phone calendar sync: subscribe to <b>/calendar.ics</b> on this server.</small></p></section>
+<section id="f"><div class="card"><input id="up" type="file" multiple><button class="b" onclick="upl()">Upload</button></div><div id="fl"></div></section>
+</main>
+<script>
+var R=[],F=[],cur=new Date(),seen={};try{seen=JSON.parse(localStorage.seen||'{}')}catch(e){}
+function $(i){return document.getElementById(i)}
+function api(p,o){o=o||{};o.credentials='same-origin';return fetch(p,o).then(function(r){return r.json()})}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function fmt(t){return new Date(t).toLocaleString()}
+function tm(t){var d=new Date(t);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
+function load(){return Promise.all([api('/api/reminders'),api('/api/files')]).then(function(a){R=a[0].sort(function(x,y){return new Date(x.time)-new Date(y.time)});F=a[1];draw()})}
+function draw(){
+ $('rl').innerHTML=R.map(function(r){return '<div class="card row"><div><b>'+esc(r.title)+'</b><br><small>'+fmt(r.time)+'</small>'+(r.notes?'<br>'+esc(r.notes):'')+(r.file?'<br><a href="/api/files/'+encodeURIComponent(r.file)+'">&#128206; '+esc(r.file)+'</a>':'')+'</div><button onclick="delR(\''+r.id+'\')">&#10005;</button></div>'}).join('')||'<small>No reminders</small>';
+ $('fl').innerHTML=F.map(function(f){return '<div class="card row"><a href="/api/files/'+encodeURIComponent(f.name)+'">'+esc(f.name)+'</a><span><small>'+Math.round(f.size/1024)+' KB</small><button onclick="delF(\''+encodeURIComponent(f.name)+'\')">&#10005;</button></span></div>'}).join('')||'<small>No files</small>';
+ $('at').innerHTML='<option value="">(none)</option>'+F.map(function(f){return '<option>'+esc(f.name)+'</option>'}).join('');
+ var y=cur.getFullYear(),m=cur.getMonth(),n=new Date(y,m+1,0).getDate(),s=new Date(y,m,1).getDay(),h='',t=new Date();
+ $('mt').textContent=cur.toLocaleString([], {month:'long',year:'numeric'});
+ 'SMTWTFS'.split('').forEach(function(d){h+='<div class="h">'+d+'</div>'});
+ for(var i=0;i<s;i++)h+='<div></div>';
+ for(var d=1;d<=n;d++){var ev=R.filter(function(r){var x=new Date(r.time);return x.getFullYear()==y&&x.getMonth()==m&&x.getDate()==d});
+  h+='<div'+(t.getFullYear()==y&&t.getMonth()==m&&t.getDate()==d?' class="t"':'')+'>'+d+ev.map(function(r){return '<i>'+tm(r.time)+' '+esc(r.title)+'</i>'}).join('')+'</div>'}
+ $('cal').innerHTML=h}
+function mv(d){cur=new Date(cur.getFullYear(),cur.getMonth()+d,1);draw()}
+function put(f){return fetch('/api/files?name='+encodeURIComponent(f.name),{method:'PUT',body:f,credentials:'same-origin'})}
+function add(){if(!$('ti').value||!$('tm').value)return alert('Need a title and time');
+ var f=$('nf').files[0],go=function(name){return api('/api/reminders',{method:'POST',body:JSON.stringify({title:$('ti').value,time:new Date($('tm').value).toISOString(),notes:$('no').value,file:name})}).then(function(){$('ti').value=$('no').value='';$('nf').value='';return load()})};
+ f?put(f).then(function(){go(f.name)}):go($('at').value)}
+function delR(id){api('/api/reminders/'+id,{method:'DELETE'}).then(load)}
+function delF(n){api('/api/files/'+n,{method:'DELETE'}).then(load)}
+function upl(){var fs=Array.prototype.slice.call($('up').files);Promise.all(fs.map(put)).then(function(){$('up').value='';load()})}
+function askN(){if(window.Notification)Notification.requestPermission();else alert('This browser has no notification support; in-page alerts and the calendar feed still work.')}
+function fire(r){var d=document.createElement('div');d.textContent='\u23F0 '+r.title+' ('+tm(r.time)+')';d.onclick=function(){d.remove()};$('alert').appendChild(d);
+ if(navigator.vibrate)navigator.vibrate(300);try{if(window.Notification&&Notification.permission==='granted')new Notification(r.title,{body:r.notes||tm(r.time)})}catch(e){}}
+function check(){var now=Date.now();R.forEach(function(r){var t=new Date(r.time).getTime();if(t<=now&&!seen[r.id]){seen[r.id]=1;if(now-t<864e5)fire(r)}});localStorage.seen=JSON.stringify(seen)}
+Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){Array.prototype.forEach.call(document.querySelectorAll('nav button,section'),function(e){e.classList.remove('on')});b.classList.add('on');$(b.getAttribute('data-t')).classList.add('on')}});
+load().then(check);setInterval(function(){load().then(check)},15000);
+</script></body></html>
+
