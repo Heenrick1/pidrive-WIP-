@@ -40,6 +40,7 @@ You need: the Pi Zero 2 W, a microSD card (8 GB or more), a power supply, and yo
    ```
    ssh pi@pidrive.local
    ```
+   (Use the username you chose in Imager instead of `pi` if it's different.)
 3. Type `yes` if asked about a fingerprint, then your Pi password (typing shows nothing; that is normal).
 4. If `pidrive.local` is not found, find the Pi's IP in your router's device list and use `ssh pi@<that-ip>`.
 
@@ -73,7 +74,12 @@ Check it is running (look for `active (running)`; press `q` to leave):
 systemctl status pidrive
 ```
 
-> If you chose a username other than `pi`, edit `pi/pidrive.service` (the `User=` line and the `/home/pi/` paths) to match, and put the repo in that user's home folder.
+> **Not using the username `pi`?** (For example `heenrick`.) Run these two commands **before** the `cp` line above, using your own username:
+> ```
+> sed -i 's/User=pi/User=YOURNAME/' pidrive/pi/pidrive.service
+> sed -i 's#/home/pi/#/home/YOURNAME/#g' pidrive/pi/pidrive.service
+> ```
+> Then check the file with `cat pidrive/pi/pidrive.service` before starting the service.
 
 ### 4. Give the Pi a fixed address
 Log into your router (often `192.168.1.1`), find the Pi (`pidrive`) in the connected devices, and set a **DHCP reservation** so its IP never changes. Write the IP down; below it is called `<pi-ip>`.
