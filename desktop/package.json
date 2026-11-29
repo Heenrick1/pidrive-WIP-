@@ -1,0 +1,23 @@
+{
+  "name": "pidrive-desktop",
+  "version": "1.0.0",
+  "description": "PiDrive desktop app for Windows: reminders, calendar, folders, backup",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test-backup.js",
+    "dist": "electron-builder --win portable --publish never"
+  },
+  "build": {
+    "appId": "com.example.pidrive.desktop",
+    "productName": "PiDrive",
+    "artifactName": "PiDrive-Desktop.${ext}",
+    "files": ["main.js", "backup.js", "preload.js", "ui/**", "assets/**", "package.json"],
+    "win": { "target": "portable", "icon": "assets/icon.png" }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

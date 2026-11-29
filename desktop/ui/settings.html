@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PiDrive settings</title><link rel="stylesheet" href="style.css"></head><body>
+<h2>PiDrive settings</h2>
+<label>Pi address</label><input id="url" type="text" placeholder="http://pidrive.local   or   http://192.168.12.22">
+<label>PiDrive password</label><input id="pw" type="password" placeholder="the PASSWORD you set on the Pi">
+<small>This is the PiDrive password, not your Pi login password.</small>
+<div><button id="save">Save &amp; connect</button><button id="test" class="g">Test only</button></div>
+<div id="msg"></div>
+<script>
+const $=i=>document.getElementById(i), show=(t,c)=>{$('msg').textContent=t;$('msg').className=c||''};
+pd.getConfig().then(c=>{$('url').value=c.url||'';$('pw').value=c.password||''});
+const val=()=>{let u=$('url').value.trim();if(u&&!/^https?:\/\//i.test(u))u='http://'+u;return{url:u,password:$('pw').value}};
+async function test(){const c=val();if(!c.url){show('Type the Pi address first.','err');return false}
+ show('Connecting...');const r=await pd.testConnection(c);
+ if(r.error){show('Could not connect: '+r.error,'err');return false}
+ show('Connected. '+r.files+' file(s) and '+r.folders+' folder(s) on the Pi.','good');return true}
+$('test').onclick=test;
+$('save').onclick=async()=>{if(await test()){await pd.saveConfig(val());show($('msg').textContent+'\nSaved.','good')}};
+</script></body></html>

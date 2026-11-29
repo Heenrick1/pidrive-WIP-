@@ -3,14 +3,17 @@
 Your own tiny cloud, running on a **Raspberry Pi Zero 2 W**. The SD card is the storage.
 
 - Reminders with notifications, file attachments, a calendar showing reminder times, and a file store.
+- **Folders:** make folders, open them, and move files between them.
+- **Compression:** every file is compressed (gzip) on the SD card, so more fits. You always download the normal, unpacked file.
 - **Website**: open `http://<pi-ip>` in any browser.
+- **Windows desktop app:** its own window, reminder pop-ups from the system tray, and **Back up all files** (see Part 4).
 - **iPhone app** (iOS 12 / iPhone 6 Plus): built automatically by GitHub (see Part 3).
-- **Windows**: a launcher that opens the site as an app window (see Part 4).
 
 ```
-server/          the program that runs on the Pi (server.js) + the website (public/index.html)
+server/          the program that runs on the Pi (server.js) + the website (public/index.html); `node server/test.js` tests it
+desktop/         the Windows desktop app (Electron), built automatically by GitHub
 pi/pidrive.service   makes the Pi start PiDrive automatically at boot
-windows/PiDrive-Windows.bat   Windows launcher
+windows/PiDrive-Windows.bat   simple Windows launcher (the desktop app replaces it)
 Sources/, project.yml, .github/   the iPhone app and its automatic build
 ```
 
@@ -90,15 +93,19 @@ On any device on your Wi-Fi, open `http://<pi-ip>/` (or `http://pidrive.local/`)
 Your data lives on the SD card in `/home/pi/pidrive-data` (`files/` and `reminders.json`). Back this folder up now and then.
 
 ### Updating later
+When there is a new version (for example folders and compression), log into the Pi and run:
 ```
 cd ~/pidrive && git pull && sudo systemctl restart pidrive
 ```
+Your files and reminders are kept. Files uploaded before the update still work; they just aren't compressed until you upload them again.
 Changed the password? Edit `/etc/systemd/system/pidrive.service`, then `sudo systemctl daemon-reload && sudo systemctl restart pidrive`.
 
 ---
 
 ## Part 2: Website
-Open `http://<pi-ip>/`. Tabs: **Reminders**, **Calendar** (month grid with times), **Files**. Keep the page open to get banner alerts. On an iPhone you can do Share -> Add to Home Screen.
+Open `http://<pi-ip>/`. Tabs: **Reminders**, **Calendar** (month grid with times), **Files**. Keep the page open to get banner alerts.
+
+**Files tab:** click a folder to open it. The path at the top (`Files / Photos / 2026`) is clickable to go back. **New folder** creates a folder where you are. **Upload here** puts files in the folder you are looking at. **Move** asks for a folder path such as `Photos/2026` (empty means the top folder; it is created if needed). Each file shows its size and how much space compression saved. **Deleting a folder deletes everything inside it**, and asks first. On an iPhone you can do Share -> Add to Home Screen.
 
 **Alerts when nothing is open (iPhone):** iOS 12 has no web push, so also subscribe the built-in Calendar:
 Settings -> Passwords & Accounts -> Add Account -> Other -> Add Subscribed Calendar -> `http://<pi-ip>/calendar.ics` (username anything, your password).
@@ -111,8 +118,24 @@ Settings -> Passwords & Accounts -> Add Account -> Other -> Add Subscribed Calen
 
 Free Apple ID apps expire after **7 days**; re-install with Sideloadly (or use AltStore to refresh automatically).
 
-## Part 4: Windows
-Right-click `windows/PiDrive-Windows.bat` -> Edit, change `192.168.1.50` to `<pi-ip>`, save, double-click. It needs Microsoft Edge. Put a shortcut in `shell:startup` to open it at login. Alerts only appear while its window is open.
+## Part 4: Windows desktop app
+1. On GitHub: **Actions** tab -> latest **Build Windows desktop app** run -> download the artifact **PiDrive-Desktop**, unzip it to get `PiDrive-Desktop.exe`. Put it anywhere (for example your Desktop) and double-click it. No install needed.
+   - Windows may say "Windows protected your PC" because the app isn't signed. Click **More info** -> **Run anyway**.
+2. The first time, the **Settings** window opens. Enter the Pi address (`http://pidrive.local` or `http://192.168.12.22`) and your PiDrive password, then **Save & connect**.
+3. The app shows your PiDrive website in its own window. You are logged in automatically.
+4. **Reminder pop-ups:** closing the window sends the app to the system tray (bottom-right, near the clock), where it keeps checking for reminders and shows Windows notifications. To really quit: right-click the tray icon -> **Quit**. Tick **File -> Start with Windows** so it is always running.
+5. **Backup:** **File -> Back up all files...** (or `Ctrl+B`), choose a folder on your PC, and click **Start backup**.
+   - It copies every file in its folders, unpacked and ready to open, plus `reminders.json` and `calendar.ics`.
+   - Run it again whenever you like: files already backed up are skipped, so later backups are quick.
+   - It never deletes anything from your backup folder, so a file you delete from the Pi stays in the backup.
+   - Keep the backup folder somewhere other than the Pi's SD card, for example your PC or an external drive.
+
+The old `windows/PiDrive-Windows.bat` still works if you only want the website in an app window.
+
+## Notes
+- The **iPhone app** shows only the top folder's files for now. Folders are visible and usable from the website and the Windows app. Files you upload from the phone go in the top folder and are compressed like all the others.
+- The largest single file is about 3.7 GB (change with `MAX_UPLOAD`). Compression helps most with documents and text; photos, videos and zip files are already compressed, so they shrink little.
+- Compressing uses the Pi's processor, so big uploads are slower than on a computer. That is normal for a Zero 2 W.
 
 ## Troubleshooting
 - Page won't load: `systemctl status pidrive`, and logs with `journalctl -u pidrive -n 30`.

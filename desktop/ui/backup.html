@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Back up PiDrive</title><link rel="stylesheet" href="style.css"></head><body>
+<h2>Back up all files</h2>
+<p>Copies every file (in its folders), your reminders and your calendar from the Pi to a folder on this PC. Files are unpacked, so you can open them normally.
+Files already backed up are skipped, and nothing is ever deleted from the backup folder.</p>
+<label>Backup folder</label><input id="dest" type="text" readonly placeholder="Click Choose folder...">
+<div><button id="choose" class="g">Choose folder...</button><button id="start" disabled>Start backup</button><button id="cancel" class="g" disabled>Cancel</button></div>
+<progress id="bar" value="0" max="1" hidden></progress><div id="log"></div>
+<div><button id="open" class="g" hidden>Open backup folder</button></div>
+<script>
+const $=i=>document.getElementById(i);let dest='';
+pd.getConfig().then(c=>{if(c.backupDir){dest=c.backupDir;$('dest').value=dest;$('start').disabled=false}});
+$('choose').onclick=async()=>{const d=await pd.chooseFolder();if(d){dest=d;$('dest').value=d;$('start').disabled=false}};
+const mb=n=>(n/1048576).toFixed(1)+' MB';
+pd.onProgress(p=>{$('bar').hidden=false;$('bar').max=Math.max(p.total,1);$('bar').value=p.done;
+ $('log').textContent=p.phase==='done'?'Finishing...':'File '+Math.min(p.done+1,p.total)+' of '+p.total+'  ('+mb(p.bytes)+' downloaded)\n'+p.current});
+$('start').onclick=async()=>{$('start').disabled=$('choose').disabled=true;$('cancel').disabled=false;$('open').hidden=true;$('log').className='';$('log').textContent='Starting...';
+ const r=await pd.startBackup(dest);$('cancel').disabled=true;$('start').disabled=$('choose').disabled=false;
+ if(r.error){$('log').className='err';$('log').textContent=r.error;return}
+ $('bar').value=$('bar').max;
+ $('log').className=r.failed.length?'err':'good';
+ $('log').textContent='Backup finished.\n'+r.downloaded+' new/updated, '+r.skipped+' already up to date ('+mb(r.bytes)+' copied)'+(r.failed.length?'\n\n'+r.failed.length+' problem(s):\n'+r.failed.slice(0,10).map(f=>f.path+': '+f.error).join('\n'):'');
+ $('open').hidden=false};
+$('cancel').onclick=()=>pd.cancelBackup();
+$('open').onclick=()=>pd.openFolder(dest);
+</script></body></html>

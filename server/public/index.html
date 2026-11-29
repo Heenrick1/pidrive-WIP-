@@ -18,20 +18,33 @@ button.b{background:#0a84ff;color:#fff;border:0;border-radius:8px}.row{display:f
 <button onclick="askN()">Enable notifications</button></div><div id="rl"></div></section>
 <section id="c"><div class="row"><button onclick="mv(-1)">&lt;</button><b id="mt"></b><button onclick="mv(1)">&gt;</button></div><div id="cal"></div>
 <p><small>Phone calendar sync: subscribe to <b>/calendar.ics</b> on this server.</small></p></section>
-<section id="f"><div class="card"><input id="up" type="file" multiple><button class="b" onclick="upl()">Upload</button></div><div id="fl"></div></section>
+<section id="f"><div class="card"><div id="bc" style="margin-bottom:6px"></div><input id="up" type="file" multiple><button class="b" onclick="upl()">Upload here</button>
+<button onclick="newF()">New folder</button><small id="sp"></small><br><small id="us"></small></div><div id="fl"></div></section>
 </main>
 <script>
-var R=[],F=[],cur=new Date(),seen={};try{seen=JSON.parse(localStorage.seen||'{}')}catch(e){}
+var R=[],F=[],I=[],dir='',sp={},cur=new Date(),seen={};try{seen=JSON.parse(localStorage.seen||'{}')}catch(e){}
 function $(i){return document.getElementById(i)}
 function api(p,o){o=o||{};o.credentials='same-origin';return fetch(p,o).then(function(r){return r.json()})}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function fmt(t){return new Date(t).toLocaleString()}
 function tm(t){var d=new Date(t);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
-function load(){return Promise.all([api('/api/reminders'),api('/api/files')]).then(function(a){R=a[0].sort(function(x,y){return new Date(x.time)-new Date(y.time)});F=a[1];draw()})}
+function enc(x){return encodeURIComponent(x)}
+function join(a,b){return a?a+'/'+b:b}
+function sz(n){return n>=1073741824?(n/1073741824).toFixed(1)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?Math.round(n/1024)+' KB':n+' B'}
+function load(){return Promise.all([api('/api/reminders'),api('/api/fs?path='+enc(dir)),api('/api/fs/tree')]).then(function(a){
+ if(a[1].error){dir='';return load()}
+ R=a[0].sort(function(x,y){return new Date(x.time)-new Date(y.time)});I=a[1].items;sp=a[1];F=a[2].files;draw()})}
 function draw(){
- $('rl').innerHTML=R.map(function(r){return '<div class="card row"><div><b>'+esc(r.title)+'</b><br><small>'+fmt(r.time)+'</small>'+(r.notes?'<br>'+esc(r.notes):'')+(r.file?'<br><a href="/api/files/'+encodeURIComponent(r.file)+'">&#128206; '+esc(r.file)+'</a>':'')+'</div><button onclick="delR(\''+r.id+'\')">&#10005;</button></div>'}).join('')||'<small>No reminders</small>';
- $('fl').innerHTML=F.map(function(f){return '<div class="card row"><a href="/api/files/'+encodeURIComponent(f.name)+'">'+esc(f.name)+'</a><span><small>'+Math.round(f.size/1024)+' KB</small><button onclick="delF(\''+encodeURIComponent(f.name)+'\')">&#10005;</button></span></div>'}).join('')||'<small>No files</small>';
- $('at').innerHTML='<option value="">(none)</option>'+F.map(function(f){return '<option>'+esc(f.name)+'</option>'}).join('');
+ $('rl').innerHTML=R.map(function(r){return '<div class="card row"><div><b>'+esc(r.title)+'</b><br><small>'+fmt(r.time)+'</small>'+(r.notes?'<br>'+esc(r.notes):'')+(r.file?'<br><a href="/api/fs/file?path='+enc(r.file)+'">&#128206; '+esc(r.file)+'</a>':'')+'</div><button onclick="delR(\''+r.id+'\')">&#10005;</button></div>'}).join('')||'<small>No reminders</small>';
+ var bc='<a href="#" onclick="go(-1);return false">&#127968; Files</a>',segs=dir?dir.split('/'):[];
+ for(var k=0;k<segs.length;k++)bc+=' / <a href="#" onclick="go('+k+');return false">'+esc(segs[k])+'</a>';
+ $('bc').innerHTML=bc;
+ $('sp').textContent=sp.free!==undefined?'  Free on SD card: '+sz(sp.free)+' of '+sz(sp.total):'';
+ $('fl').innerHTML=I.map(function(f,i){
+  var left=f.type==='dir'?'<a href="#" onclick="open_('+i+');return false">&#128193; '+esc(f.name)+'</a>':'<a href="/api/fs/file?path='+enc(join(dir,f.name))+'">'+esc(f.name)+'</a>';
+  var info=f.type==='dir'?'':'<small>'+sz(f.size)+(f.size>0&&f.stored<f.size?' &middot; saved '+Math.round(100-100*f.stored/f.size)+'%':'')+'</small>';
+  return '<div class="card row"><div>'+left+'</div><span>'+info+'<button onclick="mvI('+i+')">Move</button><button onclick="delI('+i+')">&#10005;</button></span></div>'}).join('')||'<small>This folder is empty</small>';
+ $('at').innerHTML='<option value="">(none)</option>'+F.map(function(f){return '<option>'+esc(f.path)+'</option>'}).join('');
  var y=cur.getFullYear(),m=cur.getMonth(),n=new Date(y,m+1,0).getDate(),s=new Date(y,m,1).getDay(),h='',t=new Date();
  $('mt').textContent=cur.toLocaleString([], {month:'long',year:'numeric'});
  'SMTWTFS'.split('').forEach(function(d){h+='<div class="h">'+d+'</div>'});
@@ -40,13 +53,21 @@ function draw(){
   h+='<div'+(t.getFullYear()==y&&t.getMonth()==m&&t.getDate()==d?' class="t"':'')+'>'+d+ev.map(function(r){return '<i>'+tm(r.time)+' '+esc(r.title)+'</i>'}).join('')+'</div>'}
  $('cal').innerHTML=h}
 function mv(d){cur=new Date(cur.getFullYear(),cur.getMonth()+d,1);draw()}
-function put(f){return fetch('/api/files?name='+encodeURIComponent(f.name),{method:'PUT',body:f,credentials:'same-origin'})}
+function putAt(path,f){return fetch('/api/fs/file?path='+enc(path),{method:'PUT',body:f,credentials:'same-origin'}).then(function(r){if(!r.ok)return r.json().then(function(e){throw new Error(e.error||'upload failed')})})}
+function fail(e){alert(e.message||e)}
 function add(){if(!$('ti').value||!$('tm').value)return alert('Need a title and time');
- var f=$('nf').files[0],go=function(name){return api('/api/reminders',{method:'POST',body:JSON.stringify({title:$('ti').value,time:new Date($('tm').value).toISOString(),notes:$('no').value,file:name})}).then(function(){$('ti').value=$('no').value='';$('nf').value='';return load()})};
- f?put(f).then(function(){go(f.name)}):go($('at').value)}
+ var f=$('nf').files[0],go2=function(name){return api('/api/reminders',{method:'POST',body:JSON.stringify({title:$('ti').value,time:new Date($('tm').value).toISOString(),notes:$('no').value,file:name})}).then(function(){$('ti').value=$('no').value='';$('nf').value='';return load()})};
+ f?putAt(f.name,f).then(function(){go2(f.name)},fail):go2($('at').value)}
 function delR(id){api('/api/reminders/'+id,{method:'DELETE'}).then(load)}
-function delF(n){api('/api/files/'+n,{method:'DELETE'}).then(load)}
-function upl(){var fs=Array.prototype.slice.call($('up').files);Promise.all(fs.map(put)).then(function(){$('up').value='';load()})}
+function go(k){var s=dir?dir.split('/'):[];dir=k<0?'':s.slice(0,k+1).join('/');load()}
+function open_(i){dir=join(dir,I[i].name);load()}
+function newF(){var n=prompt('Name for the new folder:');if(!n)return;api('/api/fs/folder?path='+enc(join(dir,n)),{method:'POST'}).then(function(r){if(r.error)alert(r.error);load()})}
+function delI(i){var f=I[i];if(!confirm('Delete '+(f.type==='dir'?'the folder "'+f.name+'" and EVERYTHING in it':'"'+f.name+'"')+'?'))return;api('/api/fs?path='+enc(join(dir,f.name)),{method:'DELETE'}).then(load)}
+function mvI(i){var f=I[i],to=prompt('Move "'+f.name+'" to which folder?\n(Type a folder path like  Photos/2026  - leave empty for the top folder. It is created if it does not exist.)','');if(to===null)return;
+ api('/api/fs/move?from='+enc(join(dir,f.name))+'&to='+enc(join(to.replace(/^\/+|\/+$/g,''),f.name)),{method:'POST'}).then(function(r){if(r.error)alert(r.error);load()})}
+function upl(){var fs=Array.prototype.slice.call($('up').files),p=Promise.resolve();
+ fs.forEach(function(f){p=p.then(function(){$('us').textContent='Uploading '+f.name+'...';return putAt(join(dir,f.name),f)})});
+ p.then(function(){$('up').value='';$('us').textContent=fs.length?'Uploaded '+fs.length+' file(s). Files are compressed on the SD card.':''},fail).then(load)}
 function askN(){if(window.Notification)Notification.requestPermission();else alert('This browser has no notification support; in-page alerts and the calendar feed still work.')}
 function fire(r){var d=document.createElement('div');d.textContent='\u23F0 '+r.title+' ('+tm(r.time)+')';d.onclick=function(){d.remove()};$('alert').appendChild(d);
  if(navigator.vibrate)navigator.vibrate(300);try{if(window.Notification&&Notification.permission==='granted')new Notification(r.title,{body:r.notes||tm(r.time)})}catch(e){}}
