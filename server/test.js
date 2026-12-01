@@ -67,6 +67,17 @@ let n = 0; const ok = (c, m) => { assert(c, m); console.log('  ok -', m); n++; }
   const r = await j('/api/reminders', { method: 'POST', body: JSON.stringify({ title: 'Dentist, 3pm; ok', time: '2027-01-05T15:00:00Z', file: 'Archive/note.txt' }) });
   ok(r.file === 'Archive/note.txt', 'reminder keeps attachment path');
   ok((await q('/api/reminders', { method: 'POST', body: '{"title":"x","time":"junk"}' })).status === 400, 'bad reminder -> 400');
+  // calendar events: timed with an end, and all-day
+  const ev = await j('/api/reminders', { method: 'POST', body: JSON.stringify({ title: 'Meeting', time: '2027-03-02T10:00:00Z', end: '2027-03-02T11:30:00Z' }) });
+  ok(ev.end === '2027-03-02T11:30:00.000Z' && !ev.allDay, 'timed event keeps its end time');
+  const ad = await j('/api/reminders', { method: 'POST', body: JSON.stringify({ title: 'Birthday', time: '2027-12-31T09:00:00Z', allDay: true, day: '2027-12-31' }) });
+  ok(ad.allDay === true && ad.day === '2027-12-31', 'all-day event keeps its date');
+  ok((await q('/api/reminders', { method: 'POST', body: JSON.stringify({ title: 'x', time: '2027-03-02T10:00:00Z', end: '2027-03-02T09:00:00Z' }) })).status === 400, 'end before start -> 400');
+  ok((await q('/api/reminders', { method: 'POST', body: JSON.stringify({ title: 'x', time: '2027-03-02T10:00:00Z', allDay: true, day: '2027-02-30' }) })).status === 400, 'impossible all-day date -> 400');
+  ok((await q('/api/reminders', { method: 'POST', body: JSON.stringify({ title: 'x', time: '2027-03-02T10:00:00Z', allDay: true }) })).status === 400, 'all-day without a date -> 400');
+  const cal = await (await q('/calendar.ics')).text();
+  ok(cal.includes('DTEND:20270302T113000Z') && cal.includes('DTSTART;VALUE=DATE:20271231') && cal.includes('DTEND;VALUE=DATE:20280101') && cal.includes('TRIGGER:PT9H'), 'calendar feed has event end times and all-day dates');
+  await q('/api/reminders/' + ev.id, { method: 'DELETE' }); await q('/api/reminders/' + ad.id, { method: 'DELETE' });
   const ics = await (await q('/calendar.ics')).text();
   ok(ics.includes('SUMMARY:Dentist\\, 3pm\\; ok') && ics.includes('TRIGGER:PT0S'), 'calendar feed has event + alarm');
   ok((await j('/api/reminders/' + r.id, { method: 'DELETE' })).ok && (await j('/api/reminders')).length === 0, 'delete reminder');

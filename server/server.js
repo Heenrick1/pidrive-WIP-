@@ -150,6 +150,15 @@ function handle(req, res) {
         if (!o.title || !o.time) throw 0;
         const t = new Date(o.time); if (isNaN(t)) throw 0;
         const r = { id: crypto.randomBytes(6).toString('hex'), title: String(o.title), notes: String(o.notes || ''), time: t.toISOString(), file: parts(o.file).join('/') };
+        // Calendar events are reminders with a little extra: an end time, or "all day" on a given date (YYYY-MM-DD).
+        if (o.allDay) {
+          const dd = new Date(Date.parse(o.day + 'T00:00:00Z'));
+          if (!/^\d{4}-\d\d-\d\d$/.test(String(o.day)) || isNaN(dd) || dd.toISOString().slice(0, 10) !== o.day) throw 0; // rejects 2027-02-30
+          r.allDay = true; r.day = o.day; // notification time (o.time) is 09:00 on that day, chosen by the app
+        } else if (o.end) {
+          const e = new Date(o.end); if (isNaN(e) || e < t) throw 0;
+          r.end = e.toISOString();
+        }
         rem.push(r); save(); json(res, r, 201);
       } catch (e) { json(res, { error: 'bad request' }, 400); }
     });
@@ -189,9 +198,13 @@ function handle(req, res) {
   if (p === '/calendar.ics') { // subscribe in iOS Calendar / Outlook: alerts fire natively
     let o = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//PiDrive//EN\r\nX-WR-CALNAME:PiDrive\r\n';
     rem.forEach(r => {
-      o += 'BEGIN:VEVENT\r\nUID:' + r.id + '@pidrive\r\nDTSTAMP:' + ics(Date.now()) + '\r\nDTSTART:' + ics(r.time) +
-        '\r\nDTEND:' + ics(new Date(r.time).getTime() + 18e5) + '\r\nSUMMARY:' + esc(r.title) + '\r\nDESCRIPTION:' + esc(r.notes) +
-        '\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:' + esc(r.title) + '\r\nTRIGGER:PT0S\r\nEND:VALARM\r\nEND:VEVENT\r\n';
+      const d8 = d => d.replace(/-/g, ''), next = d => new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+      const when = r.allDay // all-day events alert at 09:00 on the day
+        ? 'DTSTART;VALUE=DATE:' + d8(r.day) + '\r\nDTEND;VALUE=DATE:' + d8(next(r.day))
+        : 'DTSTART:' + ics(r.time) + '\r\nDTEND:' + ics(r.end || new Date(r.time).getTime() + 18e5);
+      o += 'BEGIN:VEVENT\r\nUID:' + r.id + '@pidrive\r\nDTSTAMP:' + ics(Date.now()) + '\r\n' + when +
+        '\r\nSUMMARY:' + esc(r.title) + '\r\nDESCRIPTION:' + esc(r.notes) +
+        '\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:' + esc(r.title) + '\r\nTRIGGER:' + (r.allDay ? 'PT9H' : 'PT0S') + '\r\nEND:VALARM\r\nEND:VEVENT\r\n';
     });
     res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8' });
     return res.end(o + 'END:VCALENDAR\r\n');

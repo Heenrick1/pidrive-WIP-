@@ -17,7 +17,14 @@ button.b{background:#0a84ff;color:#fff;border:0;border-radius:8px}.row{display:f
 <section id="r" class="on"><div class="card"><input id="ti" placeholder="Reminder"><input id="tm" type="datetime-local"><textarea id="no" placeholder="Notes"></textarea>
 <small>Attach a file:</small><select id="at"><option value="">(none)</option></select><input id="nf" type="file"><button class="b" onclick="add()">Add reminder</button>
 <button onclick="askN()">Enable notifications</button></div><div id="rl"></div></section>
-<section id="c"><div class="row"><button onclick="mv(-1)">&lt;</button><b id="mt"></b><button onclick="mv(1)">&gt;</button></div><div id="cal"></div>
+<section id="c"><div class="row"><button onclick="mv(-1)">&lt;</button><b id="mt"></b><button onclick="mv(1)">&gt;</button></div>
+<button class="b" onclick="evOpen()">+ Add event</button>
+<div class="card" id="evf" style="display:none"><b>New calendar event</b>
+<input id="et" placeholder="Event title"><small>Date</small><input id="ed" type="date">
+<label style="display:block;margin:6px 0"><input id="ea" type="checkbox" onchange="evAll()" style="width:auto;margin-right:8px">All day</label>
+<div id="etm"><small>Starts</small><input id="es" type="time"><small>Ends (optional)</small><input id="ee" type="time"></div>
+<textarea id="en" placeholder="Notes"></textarea><button class="b" onclick="evSave()">Save event</button><button onclick="evClose()">Cancel</button></div>
+<small>Tip: tap a day to add an event on that day. Tap an event to delete it.</small><div id="cal"></div>
 <p><small>Phone calendar sync: subscribe to <b>/calendar.ics</b> on this server.</small></p></section>
 <section id="f"><div class="card"><div id="bc" style="margin-bottom:6px"></div><input id="up" type="file" multiple><button class="b" onclick="upl()">Upload here</button>
 <button onclick="newF()">New folder</button><small id="sp"></small><br><small id="us"></small></div><div id="fl"></div></section>
@@ -30,6 +37,11 @@ function $(i){return document.getElementById(i)}
 function api(p,o){o=o||{};o.credentials='same-origin';return fetch(p,o).then(function(r){return r.json()})}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function fmt(t){return new Date(t).toLocaleString()}
+function pad(n){return ('0'+n).slice(-2)}
+function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function mkDate(d,t){var a=d.split('-'),b=(t||'00:00').split(':');return new Date(+a[0],+a[1]-1,+a[2],+b[0],+b[1])}
+function evDay(r){return r.allDay?r.day:ymd(new Date(r.time))}
+function when(r){if(r.allDay)return mkDate(r.day).toLocaleDateString()+' (all day)';return fmt(r.time)+(r.end?' - '+tm(r.end):'')}
 function tm(t){var d=new Date(t);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
 function enc(x){return encodeURIComponent(x)}
 function join(a,b){return a?a+'/'+b:b}
@@ -38,7 +50,7 @@ function load(){return Promise.all([api('/api/reminders'),api('/api/fs?path='+en
  if(a[1].error){dir='';return load()}
  R=a[0].sort(function(x,y){return new Date(x.time)-new Date(y.time)});I=a[1].items;sp=a[1];F=a[2].files;draw()})}
 function draw(){
- $('rl').innerHTML=R.map(function(r){return '<div class="card row"><div><b>'+esc(r.title)+'</b><br><small>'+fmt(r.time)+'</small>'+(r.notes?'<br>'+esc(r.notes):'')+(r.file?'<br><a href="/api/fs/file?path='+enc(r.file)+'">&#128206; '+esc(r.file)+'</a>':'')+'</div><button onclick="delR(\''+r.id+'\')">&#10005;</button></div>'}).join('')||'<small>No reminders</small>';
+ $('rl').innerHTML=R.map(function(r){return '<div class="card row"><div><b>'+esc(r.title)+'</b><br><small>'+when(r)+'</small>'+(r.notes?'<br>'+esc(r.notes):'')+(r.file?'<br><a href="/api/fs/file?path='+enc(r.file)+'">&#128206; '+esc(r.file)+'</a>':'')+'</div><button onclick="delR(\''+r.id+'\')">&#10005;</button></div>'}).join('')||'<small>No reminders</small>';
  var bc='<a href="#" onclick="go(-1);return false">&#127968; Files</a>',segs=dir?dir.split('/'):[];
  for(var k=0;k<segs.length;k++)bc+=' / <a href="#" onclick="go('+k+');return false">'+esc(segs[k])+'</a>';
  $('bc').innerHTML=bc;
@@ -52,9 +64,20 @@ function draw(){
  $('mt').textContent=cur.toLocaleString([], {month:'long',year:'numeric'});
  'SMTWTFS'.split('').forEach(function(d){h+='<div class="h">'+d+'</div>'});
  for(var i=0;i<s;i++)h+='<div></div>';
- for(var d=1;d<=n;d++){var ev=R.filter(function(r){var x=new Date(r.time);return x.getFullYear()==y&&x.getMonth()==m&&x.getDate()==d});
-  h+='<div'+(t.getFullYear()==y&&t.getMonth()==m&&t.getDate()==d?' class="t"':'')+'>'+d+ev.map(function(r){return '<i>'+tm(r.time)+' '+esc(r.title)+'</i>'}).join('')+'</div>'}
+ for(var d=1;d<=n;d++){var ds=y+'-'+pad(m+1)+'-'+pad(d),ev=R.filter(function(r){return evDay(r)===ds});
+  h+='<div onclick="evOpen(\''+ds+'\')"'+(t.getFullYear()==y&&t.getMonth()==m&&t.getDate()==d?' class="t"':'')+'>'+d+ev.map(function(r){return '<i onclick="evDel(event,\''+r.id+'\')">'+(r.allDay?'':tm(r.time)+' ')+esc(r.title)+'</i>'}).join('')+'</div>'}
  $('cal').innerHTML=h}
+function evOpen(day){$('evf').style.display='block';$('ed').value=day||ymd(new Date());$('ea').checked=false;evAll();$('et').value='';$('en').value='';
+ $('es').value=pad((new Date().getHours()+1)%24)+':00';$('ee').value='';$('evf').scrollIntoView();$('et').focus()}
+function evAll(){$('etm').style.display=$('ea').checked?'none':'block'}
+function evClose(){$('evf').style.display='none'}
+function evSave(){var t=$('et').value.trim(),d=$('ed').value;if(!t||!d)return alert('Please type a title and choose a date');
+ var b={title:t,notes:$('en').value};
+ if($('ea').checked){b.allDay=true;b.day=d;b.time=mkDate(d,'09:00').toISOString()}
+ else{if(!$('es').value)return alert('Please choose a start time');var s=mkDate(d,$('es').value);b.time=s.toISOString();
+  if($('ee').value){var e=mkDate(d,$('ee').value);if(e<s)return alert('The end time must be after the start time');b.end=e.toISOString()}}
+ api('/api/reminders',{method:'POST',body:JSON.stringify(b)}).then(function(r){if(r.error)return alert(r.error);evClose();load()})}
+function evDel(e,id){e.stopPropagation();if(confirm('Delete this event?'))api('/api/reminders/'+id,{method:'DELETE'}).then(load)}
 function mv(d){cur=new Date(cur.getFullYear(),cur.getMonth()+d,1);draw()}
 function putAt(path,f){return fetch('/api/fs/file?path='+enc(path),{method:'PUT',body:f,credentials:'same-origin'}).then(function(r){if(!r.ok)return r.json().then(function(e){throw new Error(e.error||'upload failed')})})}
 function fail(e){alert(e.message||e)}

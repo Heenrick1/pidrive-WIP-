@@ -9,6 +9,7 @@ extension Notification.Name { static let synced = Notification.Name("synced") }
 func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")) ?? s }
 
 struct Reminder: Codable { var id: String; var title: String; var notes: String; var time: String; var file: String
+    var allDay: Bool?; var end: String?   // set by calendar events made on the website / desktop app
     var date: Date { iso.date(from: time) ?? Date() } }
 struct RFile: Codable { var name: String; var size: Int }
 
@@ -97,8 +98,9 @@ class RemindersVC: UITableViewController {
 class AddVC: UIViewController, UIDocumentPickerDelegate {
     let tf = UITextField(), nf = UITextField(), dp = UIDatePicker(), at = UIButton(type: .system)
     var picked: URL?
+    var heading = "New reminder"
     override func viewDidLoad() {
-        super.viewDidLoad(); title = "New reminder"
+        super.viewDidLoad(); title = heading
         tf.placeholder = "Title"; nf.placeholder = "Notes"; [tf, nf].forEach { $0.borderStyle = .roundedRect }
         dp.date = Date().addingTimeInterval(3600)
         at.setTitle("Attach file…", for: .normal); at.addTarget(self, action: #selector(pick), for: .touchUpInside)
@@ -122,7 +124,12 @@ class AddVC: UIViewController, UIDocumentPickerDelegate {
 
 class CalendarVC: UITableViewController {
     var days: [(Date, [Reminder])] = []
-    override func viewDidLoad() { super.viewDidLoad(); title = "Calendar"; NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .synced, object: nil) }
+    override func viewDidLoad() {
+        super.viewDidLoad(); title = "Calendar"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(add))
+        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .synced, object: nil)
+    }
+    @objc func add() { let v = AddVC(); v.heading = "New event"; navigationController?.pushViewController(v, animated: true) }
     override func viewWillAppear(_ a: Bool) { super.viewWillAppear(a); reload() }
     @objc func reload() {
         let g = Dictionary(grouping: Store.shared.reminders) { Calendar.current.startOfDay(for: $0.date) }
@@ -133,7 +140,7 @@ class CalendarVC: UITableViewController {
     override func tableView(_ t: UITableView, titleForHeaderInSection s: Int) -> String? { dayFmt.string(from: days[s].0) }
     override func tableView(_ t: UITableView, cellForRowAt i: IndexPath) -> UITableViewCell {
         let r = days[i.section].1[i.row]; let c = UITableViewCell(style: .default, reuseIdentifier: nil)
-        c.textLabel?.text = timeFmt.string(from: r.date) + "   " + r.title; return c
+        c.textLabel?.text = (r.allDay == true ? "All day" : timeFmt.string(from: r.date)) + "   " + r.title; return c
     }
 }
 

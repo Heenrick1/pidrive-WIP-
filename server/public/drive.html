@@ -137,6 +137,11 @@ function join(a,b){return a?a+'/'+b:b}
 function base(p){return p.split('/').pop()}
 function sz(n){return n>=1073741824?(n/1073741824).toFixed(1)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?Math.round(n/1024)+' KB':n+' B'}
 function dt(t){if(!t)return '';var d=new Date(t),n=new Date(),o={month:'short',day:'numeric'};if(d.getFullYear()!==n.getFullYear())o.year='numeric';return d.toLocaleDateString([],o)+', '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
+function pad(n){return ('0'+n).slice(-2)}
+function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function mkDate(d,t){var a=d.split('-'),b=(t||'00:00').split(':');return new Date(+a[0],+a[1]-1,+a[2],+b[0],+b[1])}
+function evDay(r){return r.allDay?r.day:ymd(new Date(r.time))}
+function when(r){if(r.allDay)return mkDate(r.day).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric',year:'numeric'})+' \u00b7 All day';return dt(r.time)+(r.end?' \u2013 '+tm(r.end):'')}
 function tm(t){return new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
 function ext(n){var i=n.lastIndexOf('.');return i<0?'':n.slice(i+1).toLowerCase()}
 var KINDS={img:'png jpg jpeg gif webp bmp heic tif tiff svg',pdf:'pdf',doc:'doc docx odt rtf txt md',xls:'xls xlsx csv ods',ppt:'ppt pptx odp',zip:'zip rar 7z gz tar',av:'mp3 wav m4a mp4 mov avi mkv webm flac'};
@@ -215,7 +220,7 @@ function rNav(){
 function rCmd(){
  var n=selPaths().length,it=selItems(),one=n===1&&it.length===1,h='';
  if(S.view==='rem'){h='<button class="btn pri" data-c="newrem">'+IC.plus+'<span class="t">New reminder</span></button>'}
- else if(S.view==='cal'){h='<button class="btn" data-c="prev">&#8249;</button><b style="margin:0 8px;min-width:130px;text-align:center">'+esc(S.cur.toLocaleString([],{month:'long',year:'numeric'}))+'</b><button class="btn" data-c="next">&#8250;</button><button class="btn" data-c="today">Today</button>'}
+ else if(S.view==='cal'){h='<button class="btn pri" data-c="newev">'+IC.plus+'<span class="t">New event</span></button><button class="btn" data-c="prev">&#8249;</button><b style="margin:0 8px;min-width:130px;text-align:center">'+esc(S.cur.toLocaleString([],{month:'long',year:'numeric'}))+'</b><button class="btn" data-c="next">&#8250;</button><button class="btn" data-c="today">Today</button>'}
  else{
   h='<button class="btn pri" data-c="new">'+IC.plus+'<span class="t">New</span></button><button class="btn" data-c="upload">'+IC.up+'<span class="t">Upload</span></button>';
   if(n){h+='<span class="vsep"></span>';
@@ -247,14 +252,14 @@ function rFiles(){
 function rRem(){
  var h='<h1>Reminders</h1>',now=Date.now();
  if(!S.rem.length)return h+'<div class="empty">'+IC.rem.replace(/20/g,'64')+'<div style="font-size:16px;color:var(--tx)">No reminders</div><div>Use New reminder to add one. You get an alert at the time you choose.</div></div>';
- return h+S.rem.map(function(r){return '<div class="card'+(new Date(r.time)<now?' past':'')+'"><div class="b"><b>'+esc(r.title)+'</b><br><small>'+esc(dt(r.time))+'</small>'+(r.notes?'<br>'+esc(r.notes):'')+(r.file?'<br><a href="/api/fs/file?path='+enc(r.file)+'">&#128206; '+esc(r.file)+'</a>':'')+'</div><button class="btn dng" data-rd="'+esc(r.id)+'" title="Delete reminder">'+IC.del+'</button></div>'}).join('')}
+ return h+S.rem.map(function(r){return '<div class="card'+(new Date(r.time)<now?' past':'')+'"><div class="b"><b>'+esc(r.title)+'</b><br><small>'+esc(when(r))+'</small>'+(r.notes?'<br>'+esc(r.notes):'')+(r.file?'<br><a href="/api/fs/file?path='+enc(r.file)+'">&#128206; '+esc(r.file)+'</a>':'')+'</div><button class="btn dng" data-rd="'+esc(r.id)+'" title="Delete reminder">'+IC.del+'</button></div>'}).join('')}
 function rCal(){
  var y=S.cur.getFullYear(),m=S.cur.getMonth(),n=new Date(y,m+1,0).getDate(),s=new Date(y,m,1).getDay(),t=new Date(),h='<h1>Calendar</h1><div class="cal">';
  'SMTWTFS'.split('').forEach(function(d){h+='<div class="dh">'+d+'</div>'});
  for(var i=0;i<s;i++)h+='<div></div>';
- for(var d=1;d<=n;d++){var ev=S.rem.filter(function(r){var x=new Date(r.time);return x.getFullYear()===y&&x.getMonth()===m&&x.getDate()===d});
-  h+='<div'+(t.getFullYear()===y&&t.getMonth()===m&&t.getDate()===d?' class="today"':'')+'>'+d+ev.map(function(r){return '<i title="'+esc(r.title)+'">'+esc(tm(r.time))+' '+esc(r.title)+'</i>'}).join('')+'</div>'}
- return h+'</div><p style="color:var(--tx2)">Tip: subscribe your phone to <b>/calendar.ics</b> for alerts when no app is open.</p>'}
+ for(var d=1;d<=n;d++){var ds=y+'-'+pad(m+1)+'-'+pad(d),ev=S.rem.filter(function(r){return evDay(r)===ds});
+  h+='<div data-day="'+ds+'" style="cursor:pointer"'+(t.getFullYear()===y&&t.getMonth()===m&&t.getDate()===d?' class="today"':'')+'>'+d+ev.map(function(r){return '<i data-ev="'+esc(r.id)+'" title="'+esc(r.title)+'">'+(r.allDay?'':esc(tm(r.time))+' ')+esc(r.title)+'</i>'}).join('')+'</div>'}
+ return h+'</div><p style="color:var(--tx2)">Tip: click a day to add an event, or click an event to see it or delete it. Subscribe your phone to <b>/calendar.ics</b> for alerts when no app is open.</p>'}
 var io=null;
 function lazy(){var im=document.querySelectorAll('img[data-src]');if(!im.length)return;
  function go(i){i.onerror=function(){i.style.display='none'};i.src=i.getAttribute('data-src');i.removeAttribute('data-src')}
@@ -308,6 +313,25 @@ function newRem(){
  dlg('New reminder',body,'Add reminder',false,function(){if(!$('rt').value.trim()||!$('rw').value){toast('Please enter a reminder and a time',true);return undefined}return{title:$('rt').value.trim(),time:new Date($('rw').value).toISOString(),notes:$('rn').value,file:$('rf').value}}).then(function(o){
   if(!o)return;api('/api/reminders',{method:'POST',body:JSON.stringify(o)}).then(function(r){if(r.error)toast(r.error,true);else toast('Reminder added');load()})})}
 
+function newEvent(day){
+ var d0=day||ymd(new Date()),h=(new Date().getHours()+1)%24;
+ var body='<label>Title</label><input id="et"><label>Date</label><input id="ed" type="date" value="'+d0+'">'+
+  '<label style="display:flex;align-items:center;margin-top:12px"><input id="ea" type="checkbox" style="width:auto;margin-right:8px">All day</label>'+
+  '<div id="etm"><label>Starts</label><input id="es" type="time" value="'+pad(h)+':00"><label>Ends (optional)</label><input id="ee" type="time"></div>'+
+  '<label>Notes</label><textarea id="en" rows="3"></textarea><label>Attach a file (optional)</label><select id="ef"><option value="">(none)</option>'+S.files.map(function(f){return '<option>'+esc(f.path)+'</option>'}).join('')+'</select>';
+ var p=dlg('New event',body,'Save',false,function(){
+  var t=$('et').value.trim(),d=$('ed').value;if(!t||!d){toast('Please enter a title and a date',true);return undefined}
+  var b={title:t,notes:$('en').value,file:$('ef').value};
+  if($('ea').checked){b.allDay=true;b.day=d;b.time=mkDate(d,'09:00').toISOString()}
+  else{if(!$('es').value){toast('Please choose a start time',true);return undefined}var s=mkDate(d,$('es').value);b.time=s.toISOString();
+   if($('ee').value){var e=mkDate(d,$('ee').value);if(e<s){toast('The end time must be after the start time',true);return undefined}b.end=e.toISOString()}}
+  return b});
+ $('ea').onchange=function(){$('etm').style.display=$('ea').checked?'none':'block'};
+ p.then(function(b){if(!b)return;api('/api/reminders',{method:'POST',body:JSON.stringify(b)}).then(function(r){if(r.error)toast(r.error,true);else toast('Event added');load()})})}
+function showEvent(id){var r=S.rem.filter(function(x){return x.id===id})[0];if(!r)return;
+ dlg(r.title,'<p style="margin-top:0;color:var(--tx2)">'+esc(when(r))+'</p>'+(r.notes?'<p>'+esc(r.notes)+'</p>':'')+(r.file?'<p><a href="/api/fs/file?path='+enc(r.file)+'">&#128206; '+esc(r.file)+'</a></p>':''),'Delete event',true).then(function(ok){
+  if(ok)api('/api/reminders/'+id,{method:'DELETE'}).then(function(){toast('Event deleted');load()})})}
+
 /* ---------- uploads ---------- */
 function putFile(path,file,onp){return new Promise(function(res,rej){var x=new XMLHttpRequest();x.open('PUT','/api/fs/file?path='+enc(path));x.withCredentials=true;
  x.upload.onprogress=function(e){if(e.lengthComputable)onp(e.loaded/e.total)};
@@ -331,7 +355,7 @@ $('nav').addEventListener('click',function(e){var b=e.target.closest('[data-v]')
  render()});
 $('cmd').addEventListener('click',function(e){var b=e.target.closest('[data-c]');if(!b||b.disabled)return;var c=b.getAttribute('data-c');
  if(c==='new'){var m=$('menu'),r=b.getBoundingClientRect(),mr=$('main').getBoundingClientRect();m.innerHTML='<button data-m="folder">'+IC.newf+'New folder</button><button data-m="upload">'+IC.up+'Upload files</button><button data-m="rem">'+IC.rem.replace('width="20" height="20"','width="16" height="16"')+'New reminder</button>';m.style.left=(r.left-mr.left)+'px';m.style.top=(r.bottom-mr.top+2)+'px';m.style.display='block';e.stopPropagation();return}
- if(c==='upload')$('fi').click();else if(c==='newrem')newRem();
+ if(c==='upload')$('fi').click();else if(c==='newrem')newRem();else if(c==='newev')newEvent();
  else if(c==='dl'){var f=selItems()[0];if(f)download(f)}
  else if(c==='mv')moveSel();else if(c==='ren')rename();else if(c==='del')delSel();else if(c==='clr'){S.sel={};render()}
  else if(c==='asc'){S.asc=!S.asc;render()}
@@ -345,6 +369,8 @@ document.addEventListener('click',function(e){if(!e.target.closest('#menu'))$('m
 $('fi').addEventListener('change',function(){uploadFiles($('fi').files);$('fi').value=''});
 $('content').addEventListener('click',function(e){
  var rd=e.target.closest('[data-rd]');if(rd){dlg('Delete reminder','Delete this reminder?','Delete',true).then(function(ok){if(ok)api('/api/reminders/'+rd.getAttribute('data-rd'),{method:'DELETE'}).then(load)});return}
+ var ev=e.target.closest('[data-ev]');if(ev){showEvent(ev.getAttribute('data-ev'));return}
+ var dy=e.target.closest('[data-day]');if(dy){newEvent(dy.getAttribute('data-day'));return}
  var cr=e.target.closest('[data-p]');if(cr){S.dir=cr.getAttribute('data-p');S.sel={};S.view='files';load();return}
  var t=e.target.closest('[data-a]');if(!t)return;var row=t.closest('[data-i]');if(!row)return;var f=S.V[+row.getAttribute('data-i')];
  if(t.getAttribute('data-a')==='sel'){if(S.sel[f.path])delete S.sel[f.path];else S.sel[f.path]=1;render()}else open(f)});
