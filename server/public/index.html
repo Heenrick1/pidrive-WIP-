@@ -11,6 +11,7 @@ button.b{background:#0a84ff;color:#fff;border:0;border-radius:8px}.row{display:f
 #alert{position:fixed;top:0;left:0;right:0;z-index:9}#alert div{background:#ff453a;color:#fff;padding:14px;font-weight:bold}small{color:#666}
 </style></head><body>
 <div id="alert"></div>
+<div style="background:#1c1c1e;text-align:right;padding:6px 10px"><button onclick="newLook()" style="width:auto;margin:0;padding:6px 12px;font-size:14px;background:#0a84ff;color:#fff;border:0;border-radius:8px">&#10024; Try the new look</button></div>
 <nav><button class="on" data-t="r">Reminders</button><button data-t="c">Calendar</button><button data-t="f">Files</button></nav>
 <main>
 <section id="r" class="on"><div class="card"><input id="ti" placeholder="Reminder"><input id="tm" type="datetime-local"><textarea id="no" placeholder="Notes"></textarea>
@@ -22,6 +23,8 @@ button.b{background:#0a84ff;color:#fff;border:0;border-radius:8px}.row{display:f
 <button onclick="newF()">New folder</button><small id="sp"></small><br><small id="us"></small></div><div id="fl"></div></section>
 </main>
 <script>
+try{if(localStorage.ui==='drive'&&location.search.indexOf('classic')<0)location.replace('/drive')}catch(e){}
+function newLook(){try{localStorage.ui='drive'}catch(e){}location.href='/drive'}
 var R=[],F=[],I=[],dir='',sp={},cur=new Date(),seen={};try{seen=JSON.parse(localStorage.seen||'{}')}catch(e){}
 function $(i){return document.getElementById(i)}
 function api(p,o){o=o||{};o.credentials='same-origin';return fetch(p,o).then(function(r){return r.json()})}

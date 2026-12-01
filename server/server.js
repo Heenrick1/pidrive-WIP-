@@ -95,10 +95,13 @@ function upload(req, res, segs) {
     json(res, { ok: 1, size: n, stored: fs.statSync(dst).size });
   });
 }
-function download(res, segs) {
+// Types the browser may show in the page (thumbnails, previews). Everything else is always a download.
+const INLINE = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8' };
+function download(res, segs, inline) {
   const x = locate(segs); if (!x) return json(res, { error: 'not found' }, 404);
-  res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': x.size,
-    'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(segs[segs.length - 1]) });
+  const name = segs[segs.length - 1], mime = inline && INLINE[name.split('.').pop().toLowerCase()];
+  res.writeHead(200, { 'Content-Type': mime || 'application/octet-stream', 'Content-Length': x.size, 'X-Content-Type-Options': 'nosniff',
+    'Content-Disposition': (mime ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(name) });
   const src = fs.createReadStream(x.f);
   if (x.gz) pipeline(src, zlib.createGunzip(), res, err => { if (err) res.destroy(); });
   else pipeline(src, res, err => { if (err) res.destroy(); });
@@ -130,9 +133,10 @@ function handle(req, res) {
 
   const u = new URL(req.url, 'http://x'), p = u.pathname, m = req.method, q = k => u.searchParams.get(k);
 
-  if (p === '/' || p === '/index.html') {
+  const page = { '/': 'index.html', '/index.html': 'index.html', '/drive': 'drive.html', '/drive.html': 'drive.html' }[p]; // classic and new-look pages
+  if (page) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return fs.createReadStream(path.join(__dirname, 'public/index.html')).pipe(res);
+    return fs.createReadStream(path.join(__dirname, 'public', page)).pipe(res);
   }
 
   // reminders
@@ -169,7 +173,7 @@ function handle(req, res) {
     fs.mkdirSync(abs(segs), { recursive: true }); return json(res, { ok: 1 }, 201);
   }
   if (p === '/api/fs/file' && m === 'PUT') return upload(req, res, parts(q('path')));
-  if (p === '/api/fs/file' && m === 'GET') return download(res, parts(q('path')));
+  if (p === '/api/fs/file' && m === 'GET') return download(res, parts(q('path')), q('inline') === '1');
   if (p === '/api/fs' && m === 'DELETE') return remove(res, parts(q('path')));
   if (p === '/api/fs/move' && m === 'POST') return move(res, parts(q('from')), parts(q('to')));
 

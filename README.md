@@ -105,7 +105,9 @@ Changed the password? Edit `/etc/systemd/system/pidrive.service`, then `sudo sys
 ## Part 2: Website
 Open `http://<pi-ip>/`. Tabs: **Reminders**, **Calendar** (month grid with times), **Files**. Keep the page open to get banner alerts.
 
-**Files tab:** click a folder to open it. The path at the top (`Files / Photos / 2026`) is clickable to go back. **New folder** creates a folder where you are. **Upload here** puts files in the folder you are looking at. **Move** asks for a folder path such as `Photos/2026` (empty means the top folder; it is created if needed). Each file shows its size and how much space compression saved. **Deleting a folder deletes everything inside it**, and asks first. On an iPhone you can do Share -> Add to Home Screen.
+**New look:** click **Try the new look** at the top of the page (or open `http://<pi-ip>/drive`) for a cloud-drive style layout: a sidebar (My files, Photos, Reminders, Calendar), a toolbar (New, Upload, Download, Move to, Rename, Delete), list or tile view, search across all folders, photo thumbnails, and a storage meter. You can drag files from your computer onto the page to upload them, and drag items onto a folder to move them. Click **Classic view** in the top bar to go back. The page remembers which one you used last.
+
+**Classic Files tab:** click a folder to open it. The path at the top (`Files / Photos / 2026`) is clickable to go back. **New folder** creates a folder where you are. **Upload here** puts files in the folder you are looking at. **Move** asks for a folder path such as `Photos/2026` (empty means the top folder; it is created if needed). Each file shows its size and how much space compression saved. **Deleting a folder deletes everything inside it**, and asks first. On an iPhone you can do Share -> Add to Home Screen.
 
 **Alerts when nothing is open (iPhone):** iOS 12 has no web push, so also subscribe the built-in Calendar:
 Settings -> Passwords & Accounts -> Add Account -> Other -> Add Subscribed Calendar -> `http://<pi-ip>/calendar.ics` (username anything, your password).

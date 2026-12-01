@@ -38,6 +38,16 @@ let n = 0; const ok = (c, m) => { assert(c, m); console.log('  ok -', m); n++; }
   ok((await (await q('/api/files/' + enc('phone pic.txt'))).text()) === 'from phone', 'legacy download works');
   ok((await j('/api/files/' + enc('phone pic.txt'), { method: 'DELETE' })).ok && !(await j('/api/files')).some(f => f.name === 'phone pic.txt'), 'legacy delete works');
 
+  // new-look page + inline previews (thumbnails) vs forced downloads
+  const dr = await q('/drive'); ok(dr.status === 200 && (await dr.text()).includes('PiDrive'), '/drive serves the new-look page');
+  await q('/api/fs/file?path=pic.png', { method: 'PUT', body: Buffer.from('89504e47', 'hex') });
+  const inl = await q('/api/fs/file?path=pic.png&inline=1');
+  ok(inl.headers.get('content-type') === 'image/png' && inl.headers.get('content-disposition').startsWith('inline') && inl.headers.get('x-content-type-options') === 'nosniff', 'images can be shown inline');
+  await q('/api/fs/file?path=page.html', { method: 'PUT', body: '<script>alert(1)</script>' });
+  const htm = await q('/api/fs/file?path=page.html&inline=1');
+  ok(htm.headers.get('content-type') === 'application/octet-stream' && htm.headers.get('content-disposition').startsWith('attachment'), 'html files are never shown inline (always download)');
+  await q('/api/fs?path=pic.png', { method: 'DELETE' }); await q('/api/fs?path=page.html', { method: 'DELETE' });
+
   // old uncompressed files (from the earlier version) are still readable
   fs.writeFileSync(path.join(dir, 'files/old.txt'), 'legacy');
   ok((await (await q('/api/fs/file?path=old.txt')).text()) === 'legacy', 'older uncompressed file still downloads');
