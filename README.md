@@ -17,7 +17,7 @@ windows/PiDrive-Windows.bat   simple Windows launcher (the desktop app replaces 
 Sources/, project.yml, .github/   the iPhone app and its automatic build
 ```
 
-> **Safety:** PiDrive uses plain HTTP with a password. Use it **only on your home Wi-Fi**. Never expose it to the internet.
+> **Safety:** PiDrive itself speaks plain HTTP with a password. At home that is fine. To use it from other networks, follow **Part 5** (it adds HTTPS). **Never** forward a port on your router straight to the Pi.
 
 ---
 
@@ -140,6 +140,40 @@ The old `windows/PiDrive-Windows.bat` still works if you only want the website i
 - The **iPhone app** shows only the top folder's files for now. Folders are visible and usable from the website and the Windows app. Files you upload from the phone go in the top folder and are compressed like all the others.
 - The largest single file is about 3.7 GB (change with `MAX_UPLOAD`). Compression helps most with documents and text; photos, videos and zip files are already compressed, so they shrink little.
 - Compressing uses the Pi's processor, so big uploads are slower than on a computer. That is normal for a Zero 2 W.
+
+## Part 5: Use PiDrive away from home (Tailscale Funnel)
+
+At home the Pi's address (`192.168.12.22`) only works on your own Wi-Fi. This gives it a normal web address with HTTPS (the padlock) that works from any network: phone data, work, anywhere. It needs no router settings and no domain name, and it is free.
+
+1. **Pick a long password first.** Anyone on the internet can then reach the login page, so the password is your only protection. Use 12 or more characters, for example three or four random words. Change it on the Pi with `sudo nano /etc/systemd/system/pidrive.service` (edit the `PASSWORD=` line), then `sudo systemctl daemon-reload && sudo systemctl restart pidrive`. After 10 wrong passwords in a row, PiDrive blocks that address for 10 minutes.
+2. **Make a free Tailscale account** at <https://login.tailscale.com> (sign in with Google, Microsoft, Apple or GitHub).
+3. **Install Tailscale on the Pi.** Log in to the Pi (`ssh heenrick@192.168.12.22`), then run these one at a time:
+   ```
+   curl -fsSL https://tailscale.com/install.sh | sh
+   ```
+   ```
+   sudo tailscale up
+   ```
+   The second command prints a web link. Open it on your PC, log in, and approve the Pi.
+4. **Turn on HTTPS for your account.** Open <https://login.tailscale.com/admin/dns>, make sure **MagicDNS** is on, and under **HTTPS Certificates** click **Enable HTTPS**.
+5. **Turn on Funnel.** On the Pi run:
+   ```
+   sudo tailscale funnel --bg 80
+   ```
+   The first time, it may print a link saying Funnel is not enabled. Open the link, approve it, then run the same command again.
+6. **Find your address:**
+   ```
+   tailscale funnel status
+   ```
+   It shows something like `https://pidrive.tail1234.ts.net/`. That is your PiDrive address from anywhere. Test it on your phone with Wi-Fi turned off.
+7. **Use it everywhere.** In the Windows app (**File -> Settings**) and the iPhone app (**Settings** tab) replace `http://192.168.12.22` with the new `https://...ts.net` address. The website works by just opening the address. You can keep using the old address at home if you like.
+
+Good to know:
+- Funnel keeps running by itself after a reboot.
+- Uploads from outside your home go through your home internet's upload speed, so big files are slow.
+- Tailscale limits Funnel's bandwidth. That is fine for documents, photos and reminders, but not for streaming video.
+- Tailscale also has a private mode (your own devices only, nothing public), but its iPhone app needs a newer iOS than the iPhone 6 Plus has, so Funnel is the practical choice for your phone.
+- To switch it off at any time: `sudo tailscale funnel reset`.
 
 ## Troubleshooting
 - Page won't load: `systemctl status pidrive`, and logs with `journalctl -u pidrive -n 30`.

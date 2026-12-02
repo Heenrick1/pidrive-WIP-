@@ -2,7 +2,7 @@
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib'), assert = require('assert');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-')), PORT = 18080, B = 'http://localhost:' + PORT;
 const auth = { Authorization: 'Basic ' + Buffer.from('u:pw').toString('base64') };
-const srv = spawn('node', [path.join(__dirname, 'server.js')], { env: Object.assign({}, process.env, { PASSWORD: 'pw', STORAGE: dir, PORT, MAX_UPLOAD: 200000 }), stdio: 'inherit' });
+const srv = spawn('node', [path.join(__dirname, 'server.js')], { env: Object.assign({}, process.env, { PASSWORD: 'pw', STORAGE: dir, PORT, MAX_UPLOAD: 200000, MAX_FAILS: 4 }), stdio: 'inherit' });
 const q = (p, o) => fetch(B + p, Object.assign({ headers: auth }, o));
 const j = async (p, o) => (await q(p, o)).json();
 const enc = encodeURIComponent;
@@ -104,6 +104,16 @@ let n = 0; const ok = (c, m) => { assert(c, m); console.log('  ok -', m); n++; }
   ok((await j('/api/fs?path=Archive/note.txt', { method: 'DELETE' })).ok && !fs.existsSync(path.join(dir, 'files/Archive/note.txt.gz')), 'delete file');
   ok((await j('/api/fs?path=Docs', { method: 'DELETE' })).ok && !fs.existsSync(path.join(dir, 'files/Docs')), 'delete folder with contents');
   ok((await (await q('/api/fs/file?path=old.txt')).text()) === 'legacy', 'server still alive and serving');
+  // password guessing: 4 wrong passwords block that address; others (by X-Forwarded-For via localhost) are unaffected
+  const bad = ip => fetch(B + '/api/fs', { headers: { Authorization: 'Basic ' + Buffer.from('u:wrong').toString('base64'), 'X-Forwarded-For': ip } });
+  const good = ip => fetch(B + '/api/fs', { headers: Object.assign({ 'X-Forwarded-For': ip }, auth) });
+  for (let i = 0; i < 4; i++) ok((await bad('9.9.9.9')).status === 401, 'wrong password ' + (i + 1) + ' of 4 -> 401');
+  const blocked = await good('9.9.9.9');
+  ok(blocked.status === 429 && Number(blocked.headers.get('retry-after')) > 500, 'after 4 wrong passwords even the right one is refused (429)');
+  ok((await good('8.8.8.8')).status === 200, 'a different address is not affected');
+  ok((await fetch(B + '/api/fs', { headers: { 'X-Forwarded-For': '7.7.7.7' } })).status === 401 && (await good('7.7.7.7')).status === 200, 'asking for the login box does not count as a failure');
+  await bad('6.6.6.6'); await bad('6.6.6.6'); await bad('6.6.6.6'); ok((await good('6.6.6.6')).status === 200, 'a correct password resets the counter');
+  await bad('6.6.6.6'); await bad('6.6.6.6'); await bad('6.6.6.6'); ok((await good('6.6.6.6')).status === 200, 'counter reset really did start from zero');
   console.log('\nALL ' + n + ' CHECKS PASSED'); done(0);
 })().catch(e => { console.error('\nFAILED:', e.message); done(1); });
 function crypto_random(n) { return require('crypto').randomBytes(n); }

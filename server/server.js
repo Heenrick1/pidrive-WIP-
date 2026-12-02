@@ -125,11 +125,36 @@ function move(res, from, to) {
   json(res, { ok: 1 });
 }
 
+// ---- password-guessing protection ------------------------------------------
+// After MAX_FAILS wrong passwords from one address, that address is blocked for 10 minutes.
+// Behind a tunnel on this same computer (Tailscale Funnel, Cloudflare Tunnel) the real address
+// arrives in the X-Forwarded-For header, so we use that when the connection is from localhost.
+const MAX_FAILS = Number(process.env.MAX_FAILS) || 10, BLOCK_MS = 10 * 60 * 1000;
+const fails = new Map(); // address -> { n: wrong passwords in a row, t: time of the last one }
+function clientIp(req) {
+  const a = req.socket.remoteAddress || '';
+  if (a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1') {
+    const x = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (x) return x;
+  }
+  return a;
+}
+setInterval(() => { const now = Date.now(); fails.forEach((f, k) => { if (now - f.t > BLOCK_MS) fails.delete(k); }); }, 60000).unref();
+
 // ---- request routing -------------------------------------------------------
 function handle(req, res) {
   const a = (req.headers.authorization || '').split(' ')[1] || '';
   const pw = Buffer.from(a, 'base64').toString().split(':').slice(1).join(':');
-  if (!passOk(pw)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="PiDrive"' }); return res.end('Login required'); }
+  const ip = clientIp(req), f = fails.get(ip), now = Date.now();
+  if (f && f.n >= MAX_FAILS && now - f.t < BLOCK_MS) {
+    res.writeHead(429, { 'Retry-After': Math.ceil((BLOCK_MS - (now - f.t)) / 1000) });
+    return res.end('Too many wrong passwords. Try again in about 10 minutes.');
+  }
+  if (!passOk(pw)) {
+    if (a && fails.size < 10000) fails.set(ip, { n: f && now - f.t < BLOCK_MS ? f.n + 1 : 1, t: now }); // asking for a login box is not a failure
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="PiDrive"' }); return res.end('Login required');
+  }
+  fails.delete(ip);
 
   const u = new URL(req.url, 'http://x'), p = u.pathname, m = req.method, q = k => u.searchParams.get(k);
 
@@ -220,4 +245,7 @@ const server = http.createServer((req, res) => {
   }
 });
 process.on('uncaughtException', e => console.error('uncaught:', e)); // a bad request must never take the server down
-server.listen(PORT, '0.0.0.0', () => console.log('PiDrive on port ' + PORT + ', storage ' + ROOT));
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('PiDrive on port ' + PORT + ', storage ' + ROOT);
+  if (PASS === 'changeme') console.warn('WARNING: the password is still "changeme". Set PASSWORD before using PiDrive.');
+});
